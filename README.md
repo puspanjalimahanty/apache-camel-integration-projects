@@ -1524,3 +1524,522 @@ The incoming order does not contain complete customer and product details. The D
 
 The project demonstrates real-time data enrichment in an e-commerce integration scenario using Apache Camel's Content Enricher EIP and custom aggregation logic.
 
+
+
+# Project 11: EventDrivenOrderProcessing
+
+## 1. Overview
+
+An Event-Driven Order Processing System built using Spring Boot, Apache Camel, Apache Kafka, and H2 Database.
+
+The system processes orders through independent Payment, Inventory, and Notification components. Kafka enables asynchronous communication, while the Order Coordination Service determines the final order status based on payment and inventory results.
+
+## 2. Order Creation and Event Publishing
+
+### Scenario:-
+A customer places an order through the REST API. The system validates the request, retrieves the actual product price from the database, calculates the total amount, saves the order, and publishes an event to Kafka.
+
+### Flow:-
+Customer → Order REST API → Validation → Product Price Retrieval → Total Amount Calculation → H2 Database → Kafka (order-created-events)
+
+### Sample Input:-
+**POST** `/api/orders`
+
+```json
+{
+  "orderId": "ORD1001",
+  "customerName": "John",
+  "customerEmail": "john@gmail.com",
+  "productName": "Laptop",
+  "quantity": 2,
+  "unitPrice": 1
+}
+```
+
+### Expected Outcomes:-
+- Product price is retrieved from PRODUCT_STOCK; customer-provided unit price is not trusted.
+- Total amount is calculated using the database price.
+- Order is saved with PENDING payment and inventory statuses.
+- Order-created event is published to Kafka.
+
+## 3. Inventory Processing
+
+### Scenario:-
+The Inventory Consumer independently consumes order-created events and checks product availability before reserving stock.
+
+### Flow:-
+Kafka (order-created-events) → Inventory Consumer → Product Availability Check → Stock Reservation → Inventory Status Update
+
+### Expected Outcomes:-
+- Sufficient stock → RESERVED.
+- Insufficient stock → OUT_OF_STOCK.
+- Unknown product → PRODUCT_NOT_FOUND.
+- Stock and inventory records are updated in H2.
+
+## 4. Payment Processing and Validation
+
+### Scenario:-
+The customer submits payment details through a separate Payment API. The Payment Service retrieves the actual order amount from the database and validates the submitted amount instead of automatically marking payments as successful.
+
+### Flow:-
+Customer → Payment REST API → Payment Service → Retrieve Order Amount from H2 → Amount Validation → Payment Record Persistence → Order Coordination Service
+
+### Sample Input:-
+**POST** `/api/payments`
+
+```json
+{
+  "orderId": "ORD1001",
+  "amount": 100000
+}
+```
+
+### Expected Outcomes:-
+
+| Validation | Payment Status |
+|---|---|
+| Exact amount | SUCCESS |
+| Lower amount | INSUFFICIENT_AMOUNT |
+| Higher amount | AMOUNT_MISMATCH |
+| Unknown order | ORDER_NOT_FOUND |
+| Existing payment | DUPLICATE_PAYMENT |
+
+- Payment details and results are stored in PAYMENT_RECORDS.
+- Payment status is reported to the Order Coordination Service.
+- Payment is simulated; no external payment gateway or actual bank transaction is involved.
+
+## 5. Order Coordination
+
+### Scenario:-
+The Order Coordination Service receives payment and inventory results independently and determines the final order status only after both results are available.
+
+### Flow:-
+Payment Result + Inventory Result → Order Coordination Service → Final Status Determination → ORDER_RECORDS Update → Kafka (order-finalized-events)
+
+### Expected Outcomes:-
+
+| Payment Status | Inventory Status | Final Order Status |
+|---|---|---|
+| SUCCESS | RESERVED | CONFIRMED |
+| FAILED / INSUFFICIENT_AMOUNT / AMOUNT_MISMATCH | RESERVED | FAILED |
+| SUCCESS | OUT_OF_STOCK | FAILED |
+| SUCCESS | PRODUCT_NOT_FOUND | FAILED |
+
+## 6. Customer Notifications
+
+### Scenario:-
+The Notification Consumer processes finalized order events and sends emails based on the final order status.
+
+### Flow:-
+Kafka (order-finalized-events) → Notification Consumer → Status Check → Email Notification → H2 Database
+
+### Expected Outcomes:-
+- CONFIRMED → Order confirmation email.
+- FAILED → Order failure notification email.
+- Notification details are stored in NOTIFICATION_RECORDS.
+
+## 7. Error Handling and Dead Letter Queues
+
+### Scenario:-
+Technical failures during payment, inventory, or notification processing are handled through retries. Events that continue to fail are recorded and forwarded to their respective Kafka DLQs.
+
+### Flow:-
+
+- Payment Technical Failure → Retry (3 Attempts) → FAILED_EVENT → payment-service-dlq
+- Inventory Technical Failure → Retry (3 Attempts) → FAILED_EVENT → inventory-service-dlq
+- Notification Technical Failure → Retry (3 Attempts) → FAILED_EVENT → notification-service-dlq
+
+### Expected Outcomes:-
+- Technical failure details are stored in FAILED_EVENT.
+- Unprocessed events are forwarded to the respective DLQs for investigation.
+
+## 8. Order Status API
+
+### Scenario:-
+Retrieves the current payment, inventory, and overall order processing statuses using the order ID.
+
+### Flow:-
+Client → GET `/api/orders/{orderId}/status` → H2 Database → Order Status Response
+
+## 9. Failed Events API
+
+### Scenario:-
+Retrieves recorded technical failures for monitoring and investigation.
+
+### Flow:-
+Client → GET `/api/failed-events` → Failed Event Repository → H2 Database → Failed Events Response
+
+## 10. Database Tables
+
+| Table | Purpose |
+|---|---|
+| ORDER_RECORDS | Order details, total amount, and processing statuses |
+| PRODUCT_STOCK | Product prices and available stock |
+| PAYMENT_RECORDS | Submitted payment amounts and payment results |
+| INVENTORY_RECORDS | Inventory reservation details |
+| NOTIFICATION_RECORDS | Notification details |
+| FAILED_EVENT | Technical failure records |
+
+## 11. Kafka Topics
+
+| Topic | Purpose |
+|---|---|
+| order-created-events | Newly created order events |
+| order-finalized-events | Finalized order events |
+| payment-service-dlq | Failed payment events |
+| inventory-service-dlq | Failed inventory events |
+| notification-service-dlq | Failed notification events |
+
+## 12. Key Features
+
+- Event-driven communication using Apache Kafka.
+- REST-based order creation and separate payment submission.
+- Database-based product pricing and payment amount validation.
+- Independent payment and inventory processing.
+- Stock reservation and availability validation.
+- Coordinated final order status determination.
+- Asynchronous email notifications.
+- Duplicate order and payment prevention.
+- Retry mechanism and service-specific Kafka DLQs.
+- Order Status and Failed Events APIs.
+
+
+
+
+# Project 12: MultiChannelOrderIntegrationPlatform
+
+## 1. Overview
+
+MultiChannelOrderIntegrationPlatform is an enterprise-style order integration solution developed using Java, Spring Boot, Apache Camel, Apache Kafka, ActiveMQ, and H2 Database.
+
+The platform accepts customer orders through multiple channels, including REST APIs, CSV files, SFTP, and EDI X12 850. All incoming orders undergo common validation, duplicate checking, product price retrieval, amount calculation, and database persistence.
+
+Kafka enables asynchronous communication between independent Inventory, Payment, and Order Coordination services. Finalized order events are forwarded to ActiveMQ for customer email notifications through Gmail SMTP.
+
+Apache Camel handles integration routing, message transformation, validation, retry mechanisms, and exception handling. Service-specific Dead Letter Queues (DLQs) and centralized error recording support failure investigation.
+
+## 2. Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| Java 17 | Application development |
+| Spring Boot | Application framework |
+| Apache Camel 4.22.0 | Integration routing and processing |
+| Apache Kafka | Asynchronous event communication |
+| ActiveMQ Artemis | Notification messaging |
+| H2 Database | Order and service data persistence |
+| Spring Data JPA | Database operations |
+| REST APIs | Customer and operational access |
+| Embedded Apache MINA SSHD | Local SFTP server |
+| Gmail SMTP | Customer email notifications |
+| Maven | Build and dependency management |
+
+## 3. Multi-Channel Order Ingestion
+
+### Scenario
+
+The platform accepts customer orders through REST API, CSV files, SFTP file transfers, and EDI X12 850 purchase orders.
+
+Each channel has its own ingestion and parsing mechanism. All incoming orders are converted into a common order format and forwarded to shared processing.
+
+### Flow
+
+- REST: Customer → POST `/api/orders` → Common Processing
+- CSV: CSV File → File Consumer → CSV Parsing → Common Processing
+- SFTP: SFTP Server → SFTP Consumer → File Processing → Common Processing
+- EDI: EDI File → EDI Consumer → X12 850 Parsing → Common Processing
+
+### Sample Input
+
+**REST API – POST `/api/orders`**
+
+```json
+{
+  "orderId": "ORD-MS-2001",
+  "customerName": "John",
+  "customerEmail": "john@gmail.com",
+  "productCode": "LAPTOP",
+  "quantity": 2
+}
+```
+
+**CSV File**
+
+```csv
+orderId,customerName,customerEmail,productCode,quantity
+ORD-MS-2002,John,john@gmail.com,LAPTOP,2
+```
+
+### Expected Outcomes
+
+- Orders are accepted through all four supported channels.
+- Channel-specific parsing and transformation are performed.
+- All orders are converted into a common format.
+- Successfully processed files are moved to the processed directory.
+- Invalid files are handled through the configured error-processing flow.
+- All channels use the same common order processing logic.
+
+## 4. Common Order Processing and Persistence
+
+### Scenario
+
+The common processing layer validates incoming orders, prevents duplicate order IDs, retrieves actual product prices, calculates order amounts, and persists valid orders.
+
+### Flow
+
+Incoming Order → Canonical Order Conversion → Validation → Duplicate Checking → Product Price Retrieval → Amount Calculation → H2 Persistence → Kafka Event Publishing
+
+### Expected Outcomes
+
+- Incoming order details are validated.
+- Duplicate order IDs are prevented.
+- Product prices are retrieved from the PRODUCT table.
+- Total amount is calculated using the database product price and requested quantity.
+- Valid orders are stored in INBOUND_ORDERS.
+- Order source channel and processing details are maintained.
+- Successfully persisted orders are published to `order-created-events`.
+
+## 5. Inventory Management
+
+### Scenario
+
+The Inventory Service consumes newly created order events from Kafka and checks product stock availability. When sufficient stock exists, the requested quantity is reserved.
+
+### Flow
+
+Kafka (`order-created-events`) → Inventory Consumer → Stock Availability Check → Inventory Reservation → H2 Persistence → Kafka (`inventory-reservation-events`)
+
+### Expected Outcomes
+
+- Available stock is reserved successfully.
+- Stock quantities are updated in INVENTORY_STOCK.
+- Reservation details are stored in INVENTORY_RESERVATIONS.
+- Successful reservations receive RESERVED status.
+- Insufficient stock results in OUT_OF_STOCK.
+- Unknown products are handled as unsuccessful inventory processing.
+- Duplicate reservation checks and database locking help prevent inconsistent stock updates.
+- Inventory processing results are published to Kafka.
+
+## 6. Customer-Initiated Payment Processing
+
+### Scenario
+
+Customers submit payment details through a separate Payment REST API. The Payment Service retrieves the actual order amount, verifies inventory reservation, and compares the submitted amount against the actual order amount.
+
+### Flow
+
+Customer → POST `/api/payments` → Payment Controller → Payment Service → Order Retrieval → Inventory Reservation Verification → Amount Validation → Payment Transaction Persistence → Kafka (`payment-result-events`)
+
+### Sample Input
+
+**Successful Payment**
+
+```json
+{
+  "orderId": "ORD-MS-2001",
+  "amount": 110000.00
+}
+```
+
+### Expected Outcomes
+
+- The order is retrieved using the order ID.
+- Payment is rejected if the order does not exist.
+- Inventory reservation is verified before payment processing.
+- Matching amounts result in SUCCESS.
+- Incorrect amounts result in FAILED.
+- Payment details are stored in PAYMENT_TRANSACTIONS.
+- Payment results are published to `payment-result-events`.
+- Existing successful payment transactions are checked to prevent duplicate successful processing.
+
+**Note:** Payment processing is simulated using database-based amount validation. No external payment gateway or actual bank transaction is integrated.
+
+## 7. Order Coordination
+
+### Scenario
+
+The Order Coordination Service consumes inventory and payment results independently. It combines both results and determines the final order status.
+
+### Flow
+
+Inventory Result + Payment Result → Order Coordination Service → Final Status Determination → H2 Status Update → Kafka (`order-finalized-events`)
+
+### Expected Outcomes
+
+| Inventory Status | Payment Status | Final Status |
+|---|---|---|
+| RESERVED | SUCCESS | CONFIRMED |
+| RESERVED | FAILED | REJECTED |
+| OUT_OF_STOCK | SUCCESS | REJECTED |
+| OUT_OF_STOCK | FAILED | REJECTED |
+
+- Both successful inventory reservation and payment are required for confirmation.
+- Failed payment or unsuccessful inventory processing results in REJECTED.
+- Processing information is maintained in ORDER_PROCESSING_STATUS.
+- Duplicate final event publishing is prevented using the final-event-published status.
+- Finalized order events are published to Kafka.
+
+## 8. Customer Notification and ActiveMQ Integration
+
+### Scenario
+
+Finalized order events are consumed from Kafka by the notification bridge and forwarded to ActiveMQ. The Notification Consumer processes these messages and sends customer emails through Gmail SMTP.
+
+### Flow
+
+Kafka (`order-finalized-events`) → Notification Bridge → ActiveMQ (`notification-queue`) → Notification Consumer → Notification Service → Gmail SMTP → NOTIFICATION_RECORDS
+
+### Expected Outcomes
+
+- CONFIRMED orders trigger confirmation emails.
+- REJECTED orders trigger rejection emails.
+- Customer email details are retrieved from the stored order.
+- Emails are sent using Gmail SMTP.
+- Notification records are maintained in NOTIFICATION_RECORDS.
+- Notification statuses include PROCESSING, SENT, and FAILED.
+- Duplicate successful notifications are prevented using order ID checks.
+
+## 9. Error Handling and Dead Letter Queues
+
+### Scenario
+
+Technical failures during service processing are handled using Apache Camel exception handling and retry mechanisms. If processing continues to fail after the configured retries, the failed message is forwarded to the respective DLQ.
+
+### Flow
+
+Technical Failure → Retry Mechanism (3 Attempts, 2-Second Delay) → Centralized Error Recording → Respective DLQ
+
+### Expected Outcomes
+
+- Technical failures are handled through configured exception policies.
+- Messages are retried up to three times with a two-second delay.
+- Failure details are recorded through IntegrationErrorService.
+- Failed messages are forwarded to their respective DLQs after retry exhaustion.
+- Original message preservation is configured for applicable routes.
+
+**Kafka DLQs**
+
+- `inventory-dlq`
+- `payment-dlq`
+- `coordination-dlq`
+
+**ActiveMQ DLQ**
+
+- `notification-dlq`
+
+## 10. Centralized Error Management
+
+### Scenario
+
+The platform records technical failures from different integration services in a centralized database table. Applications can retrieve the recorded failures through REST APIs.
+
+### Flow
+
+Service Failure → IntegrationErrorService → INTEGRATION_ERRORS → Error Retrieval API
+
+### Sample APIs
+
+- GET `/api/errors`
+- GET `/api/errors/{id}`
+
+### Expected Outcomes
+
+- Failure details are stored centrally.
+- Records include service name, route ID, exception details, failed message information, and timestamps.
+- Applications can retrieve all recorded errors.
+- Individual error records can be retrieved using their IDs.
+
+**Note:** These APIs retrieve centralized error records. Direct DLQ browsing and automated message replay are not implemented yet.
+
+## 11. Order Tracking API
+
+### Scenario
+
+Customers and other applications can retrieve the current processing status of an order using its order ID.
+
+### Flow
+
+Client → Tracking API → Order and Processing Status Retrieval → Inventory Reservation Lookup → Tracking Response
+
+### Sample API
+
+GET `/api/orders/{orderId}/tracking`
+
+### Expected Outcomes
+
+- Returns order information.
+- Provides inventory reservation status.
+- Provides payment status.
+- Provides final order status.
+- Indicates whether the final event has been published.
+- Provides the last updated timestamp.
+- Returns an appropriate response when the order does not exist.
+
+## 12. Database Management
+
+The H2 database maintains the following records:
+
+| Table | Purpose |
+|---|---|
+| INBOUND_ORDERS | Incoming order details and calculated amounts |
+| PRODUCT | Product details and pricing |
+| INVENTORY_STOCK | Available product stock |
+| INVENTORY_RESERVATIONS | Inventory reservation details and status |
+| PAYMENT_TRANSACTIONS | Customer payment amounts and processing results |
+| ORDER_PROCESSING_STATUS | Inventory, payment and final order status |
+| NOTIFICATION_RECORDS | Customer notification details and status |
+| INTEGRATION_ERRORS | Centralized technical failure records |
+
+## 13. Messaging Components
+
+### Kafka Topics
+
+| Topic | Purpose |
+|---|---|
+| order-created-events | Publishes successfully created orders |
+| inventory-reservation-events | Publishes inventory results |
+| payment-result-events | Publishes payment results |
+| order-finalized-events | Publishes final order processing results |
+| inventory-dlq | Stores failed inventory messages |
+| payment-dlq | Stores failed payment messages |
+| coordination-dlq | Stores failed coordination messages |
+
+### ActiveMQ Queues
+
+| Queue | Purpose |
+|---|---|
+| notification-queue | Receives finalized order events forwarded from Kafka |
+| notification-dlq | Stores failed notification messages |
+
+## 14. Overall Business Flow
+
+Customer Order → REST / CSV / SFTP / EDI → Common Order Processing → Validation and Price Calculation → H2 Persistence → Kafka Order Event
+
+Inventory Processing → Stock Availability → Reservation → Inventory Result
+
+Customer Payment → Payment REST API → Amount Validation → Payment Result
+
+Inventory Result + Payment Result → Order Coordination → CONFIRMED / REJECTED
+
+Finalized Order Event → Kafka → ActiveMQ → Notification Service → Customer Email
+
+Technical Failure → Retry → Centralized Error Recording → Respective DLQ
+
+Customer and Applications → Order Tracking API / Error Retrieval APIs
+
+## 15. Key Features
+
+- Multi-channel order ingestion through REST, CSV, SFTP, and EDI.
+- Common order processing and canonical order transformation.
+- Centralized validation and duplicate order checking.
+- Database-based product price retrieval and automatic amount calculation.
+- Kafka-based asynchronous event communication.
+- Independent inventory reservation and customer-initiated payment processing.
+- Order coordination and final status determination.
+- Kafka-to-ActiveMQ notification integration.
+- Gmail SMTP-based customer email notifications.
+- Notification persistence and duplicate successful notification prevention.
+- Apache Camel exception handling and retry mechanisms.
+- Service-specific Kafka and ActiveMQ Dead Letter Queues.
+- Centralized integration error recording and retrieval APIs.
+- REST-based order tracking.
