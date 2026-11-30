@@ -1,4 +1,4 @@
-package com.example.orderrestdatabase.service;
+package com.example.orderrestdatabase.exception;
 
 public class DuplicateOrderException extends RuntimeException {
 

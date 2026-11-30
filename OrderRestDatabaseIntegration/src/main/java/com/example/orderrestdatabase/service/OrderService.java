@@ -6,6 +6,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.orderrestdatabase.entity.Order;
+import com.example.orderrestdatabase.exception.DuplicateOrderException;
+import com.example.orderrestdatabase.exception.OrderNotFoundException;
 import com.example.orderrestdatabase.repository.OrderRepository;
 
 @Service

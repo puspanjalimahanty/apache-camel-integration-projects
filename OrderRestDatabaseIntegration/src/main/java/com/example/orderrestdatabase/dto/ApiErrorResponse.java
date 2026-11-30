@@ -1,8 +1,6 @@
 package com.example.orderrestdatabase.dto;
 
 
-
-
 public class ApiErrorResponse {
 
     private final String timestamp;
