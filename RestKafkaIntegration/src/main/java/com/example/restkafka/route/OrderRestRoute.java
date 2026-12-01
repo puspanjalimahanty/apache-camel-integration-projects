@@ -28,5 +28,6 @@ public class OrderRestRoute extends RouteBuilder {
             .get("/{orderId}/status")
                 .outType(java.util.Map.class)
                 .to("direct:get-order-status");
+        
     }
 }

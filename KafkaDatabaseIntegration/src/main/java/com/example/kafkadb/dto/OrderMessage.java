@@ -2,12 +2,15 @@ package com.example.kafkadb.dto;
 
 import java.math.BigDecimal;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class OrderMessage {
 
     @NotBlank
@@ -33,8 +36,6 @@ public class OrderMessage {
     @NotBlank
     @Size(max = 100)
     private String correlationId;
-
-    // Getters and Setters
 
     public String getOrderId() {
         return orderId;

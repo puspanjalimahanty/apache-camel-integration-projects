@@ -1,7 +1,6 @@
 package com.example.kafkadb.service;
 
 import org.slf4j.Logger;
-
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,46 +25,51 @@ public class OrderService {
         this.validator = validator;
     }
 
-    @Transactional
-    public void saveOrder(OrderMessage message) {
 
-        // Validate incoming order
-    	// Validate incoming order
-    	var violations = validator.validate(message);
+@Transactional
+public void saveOrder(OrderMessage message) {
 
-    	if (!violations.isEmpty()) {
+    log.info("Starting order processing: {}", message.getOrderId());
 
-    	    String errors = violations.stream()
-    	            .map(v -> v.getPropertyPath() + ": " + v.getMessage())
-    	            .reduce((a, b) -> a + ", " + b)
-    	            .orElse("Invalid order");
+    var violations = validator.validate(message);
 
-    	    log.error("Order validation failed for orderId {}: {}",
-    	            message.getOrderId(), errors);
+    if (!violations.isEmpty()) {
 
-    	    throw new IllegalArgumentException(
-    	            "Order validation failed: " + errors);
-    	}
-        // Check duplicate order
-    	// Check duplicate order
-    	if (repository.existsByOrderId(message.getOrderId())) {
+        String errors = violations.stream()
+                .map(v -> v.getPropertyPath() + ": " + v.getMessage())
+                .reduce((a, b) -> a + ", " + b)
+                .orElse("Invalid order");
 
-    	    log.warn("Duplicate order received. Skipping orderId: {}",
-    	            message.getOrderId());
+        log.error("Order validation failed for orderId {}: {}",
+                message.getOrderId(), errors);
 
-    	    return;
-    	}
-        // Convert DTO to Entity
-        OrderRecord record = new OrderRecord();
-
-        record.setOrderId(message.getOrderId());
-        record.setCustomerName(message.getCustomerName());
-        record.setProductName(message.getProductName());
-        record.setQuantity(message.getQuantity());
-        record.setUnitPrice(message.getUnitPrice());
-        record.setCorrelationId(message.getCorrelationId());
-
-        // Save into database
-        repository.save(record);
+        throw new IllegalArgumentException(
+                "Order validation failed: " + errors);
     }
+
+    log.info("Order validation successful: {}", message.getOrderId());
+
+    if (repository.existsByOrderId(message.getOrderId())) {
+
+        log.warn("Duplicate order received. Skipping orderId: {}",
+                message.getOrderId());
+
+        return;
+    }
+
+    OrderRecord record = new OrderRecord();
+
+    record.setOrderId(message.getOrderId());
+    record.setCustomerName(message.getCustomerName());
+    record.setProductName(message.getProductName());
+    record.setQuantity(message.getQuantity());
+    record.setUnitPrice(message.getUnitPrice());
+    record.setCorrelationId(message.getCorrelationId());
+
+    repository.save(record);
+
+    log.info("Order successfully saved to database: {}",
+            message.getOrderId());
+}
+
 }
