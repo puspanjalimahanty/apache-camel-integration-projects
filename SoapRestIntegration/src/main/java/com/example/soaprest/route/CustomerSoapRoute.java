@@ -1,5 +1,6 @@
 package com.example.soaprest.route;
 
+import java.io.InputStream;
 import java.util.UUID;
 
 import org.apache.camel.Exchange;
@@ -30,7 +31,9 @@ public class CustomerSoapRoute extends RouteBuilder {
                 "error", "Customer service is temporarily unavailable"
             )
         ))
-        .marshal().json(JsonLibrary.Jackson);
+        .marshal().json(JsonLibrary.Jackson)
+        .convertBodyTo(InputStream.class)
+        .setHeader(Exchange.CONTENT_TYPE, constant("application/json"));
 
         from("direct:get-customer")
             .routeId("rest-to-soap-customer-route")
@@ -97,10 +100,10 @@ public class CustomerSoapRoute extends RouteBuilder {
                     );
                 }
             })
-
-            // Convert Java response object to JSON
+            
             .marshal().json(JsonLibrary.Jackson)
-
-            .log("Customer response transformed for REST: ${body}");
+            .convertBodyTo(String.class)
+            .setHeader(Exchange.CONTENT_TYPE, constant("application/json"))
+            .log("Final JSON response: ${body}");
     }
 }

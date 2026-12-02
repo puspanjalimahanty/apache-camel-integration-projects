@@ -12,7 +12,6 @@ import com.example.sftprest.service.OrderFileValidator;
 @Component
 public class SftpRoute extends RouteBuilder {
 	
-
     @Value("${app.sftp.host}")
     private String host;
 
@@ -88,7 +87,7 @@ public class SftpRoute extends RouteBuilder {
                         fields[1].trim(),
                         fields[2].trim(),
                         fields[3].trim(),
-                        fields[4].trim()
+                        fields[4].trim() 
                     );
 
                 exchange.getIn().setBody(json);
@@ -100,6 +99,7 @@ public class SftpRoute extends RouteBuilder {
             .setHeader("X-Correlation-ID", header("CorrelationId"))
 
             .to("http://localhost:8085/api/orders")
+            
 
             .log("REST response received: ${body}");
     }

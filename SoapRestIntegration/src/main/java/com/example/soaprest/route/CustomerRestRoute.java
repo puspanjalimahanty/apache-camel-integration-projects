@@ -13,7 +13,7 @@ public class CustomerRestRoute extends RouteBuilder {
         restConfiguration()
             .component("platform-http")
             .port(8086)
-            .bindingMode(RestBindingMode.json);
+            .bindingMode(RestBindingMode.off);
 
         rest("/api/customers")
             .get("/{customerId}")

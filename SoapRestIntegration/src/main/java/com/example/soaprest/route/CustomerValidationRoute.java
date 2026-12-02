@@ -15,17 +15,20 @@ public class CustomerValidationRoute extends RouteBuilder {
     public void configure() {
 
         // Exception handler must be declared before routes
-        onException(ValidationException.class)
-            .handled(true)
-            .setHeader(Exchange.HTTP_RESPONSE_CODE, constant(400))
-            .setBody(constant(
-                Map.of(
-                    "error", "Invalid customer ID",
-                    "message",
-                    "Customer ID must contain 3–20 letters, numbers, or hyphens"
-                )
-            ))
-            .marshal().json(JsonLibrary.Jackson);
+    	onException(ValidationException.class)
+        .handled(true)
+        .setHeader(Exchange.HTTP_RESPONSE_CODE, constant(400))
+        .setBody(constant(
+            Map.of(
+                "error", "Invalid customer ID",
+                "message",
+                "Customer ID must contain 3–20 letters, numbers, or hyphens"
+            )
+        ))
+        .marshal().json(JsonLibrary.Jackson)
+        .convertBodyTo(String.class)
+        .setHeader(Exchange.CONTENT_TYPE, constant("application/json"));
+            
 
         // Customer request validation route
         from("direct:validate-customer-request")
