@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import org.springframework.stereotype.Service;
 
 import com.example.ordernotification.dto.OrderNotificationEvent;
+import com.example.ordernotification.exception.DuplicateNotificationException;
 import com.example.ordernotification.model.Notification;
 import com.example.ordernotification.repository.NotificationRepository;
 
@@ -18,6 +19,14 @@ public class NotificationService {
     }
 
     public Notification saveNotification(OrderNotificationEvent event) {
+
+        // Check duplicate order ID
+        if (notificationRepository.existsByOrderId(event.getOrderId())) {
+
+            throw new DuplicateNotificationException(
+                    "Notification already exists for Order ID: "
+                            + event.getOrderId());
+        }
 
         Notification notification = new Notification();
 
@@ -33,9 +42,6 @@ public class NotificationService {
 
         System.out.println("Saved Notification ID: " + saved.getId());
 
-        System.out.println("Total Notifications in Application DB: "
-                + notificationRepository.count());
-
         return saved;
     }
 
@@ -46,7 +52,7 @@ public class NotificationService {
 
         notificationRepository.save(notification);
     }
-    
+
     public void markAsFailed(Notification notification) {
 
         notification.setStatus("FAILED");
